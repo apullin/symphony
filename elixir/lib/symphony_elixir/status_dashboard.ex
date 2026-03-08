@@ -949,22 +949,19 @@ defmodule SymphonyElixir.StatusDashboard do
   defp format_rate_limit_bucket(bucket) when is_map(bucket) do
     remaining = map_value(bucket, ["remaining", :remaining])
     limit = map_value(bucket, ["limit", :limit])
+    used_percent = map_value(bucket, ["used_percent", :used_percent, "usedPercent", :usedPercent])
 
-    reset_value =
+    window_mins =
       map_value(bucket, [
-        "reset_in_seconds",
-        :reset_in_seconds,
-        "resetInSeconds",
-        :resetInSeconds,
-        "reset_at",
-        :reset_at,
-        "resetAt",
-        :resetAt,
-        "resets_at",
-        :resets_at,
-        "resetsAt",
-        :resetsAt
+        "window_minutes",
+        :window_minutes,
+        "windowMinutes",
+        :windowMinutes,
+        "windowDurationMins",
+        :windowDurationMins
       ])
+
+    reset_value = format_reset_bucket_value(bucket)
 
     base =
       cond do
@@ -977,6 +974,12 @@ defmodule SymphonyElixir.StatusDashboard do
         integer_like?(limit) ->
           "limit #{format_count(limit)}"
 
+        is_number(used_percent) and integer_like?(window_mins) ->
+          "#{used_percent}% / #{format_count(window_mins)}m"
+
+        is_number(used_percent) ->
+          "#{used_percent}% used"
+
         map_size(bucket) == 0 ->
           "n/a"
 
@@ -987,7 +990,7 @@ defmodule SymphonyElixir.StatusDashboard do
     if is_nil(reset_value) do
       base
     else
-      "#{base} reset #{format_reset_value(reset_value)}"
+      "#{base} reset #{reset_value}"
     end
   end
 
@@ -1017,9 +1020,70 @@ defmodule SymphonyElixir.StatusDashboard do
 
   defp format_rate_limit_credits(other), do: "credits #{to_string(other)}"
 
+  defp format_reset_bucket_value(bucket) when is_map(bucket) do
+    cond do
+      integer_like?(
+        seconds =
+          map_value(bucket, [
+            "reset_in_seconds",
+            :reset_in_seconds,
+            "resetInSeconds",
+            :resetInSeconds
+          ])
+      ) ->
+        format_reset_value(seconds)
+
+      integer_like?(
+        unix_seconds =
+          map_value(bucket, [
+            "reset_at",
+            :reset_at,
+            "resetAt",
+            :resetAt,
+            "resets_at",
+            :resets_at,
+            "resetsAt",
+            :resetsAt
+          ])
+      ) ->
+        format_reset_at_value(unix_seconds)
+
+      is_binary(
+        raw_value =
+          map_value(bucket, [
+            "reset_in_seconds",
+            :reset_in_seconds,
+            "resetInSeconds",
+            :resetInSeconds,
+            "reset_at",
+            :reset_at,
+            "resetAt",
+            :resetAt,
+            "resets_at",
+            :resets_at,
+            "resetsAt",
+            :resetsAt
+          ])
+      ) ->
+        raw_value
+
+      true ->
+        nil
+    end
+  end
+
+  defp format_reset_bucket_value(_bucket), do: nil
+
   defp format_reset_value(value) when is_integer(value), do: "#{format_count(value)}s"
   defp format_reset_value(value) when is_binary(value), do: value
   defp format_reset_value(value), do: to_string(value)
+
+  defp format_reset_at_value(unix_seconds) when is_integer(unix_seconds) do
+    case DateTime.from_unix(unix_seconds) do
+      {:ok, datetime} -> format_timestamp(datetime)
+      {:error, _reason} -> to_string(unix_seconds)
+    end
+  end
 
   defp format_number(value) when is_integer(value), do: format_count(value)
 
@@ -1632,8 +1696,17 @@ defmodule SymphonyElixir.StatusDashboard do
   defp format_rate_limits_summary(_rate_limits), do: "n/a"
 
   defp format_rate_limit_bucket_summary(bucket) when is_map(bucket) do
-    used_percent = map_value(bucket, ["usedPercent", :usedPercent])
-    window_mins = map_value(bucket, ["windowDurationMins", :windowDurationMins])
+    used_percent = map_value(bucket, ["used_percent", :used_percent, "usedPercent", :usedPercent])
+
+    window_mins =
+      map_value(bucket, [
+        "window_minutes",
+        :window_minutes,
+        "windowMinutes",
+        :windowMinutes,
+        "windowDurationMins",
+        :windowDurationMins
+      ])
 
     cond do
       is_number(used_percent) and is_integer(window_mins) ->

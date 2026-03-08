@@ -194,6 +194,24 @@ defmodule SymphonyElixir.StatusDashboardSnapshotTest do
     Snapshot.assert_dashboard_snapshot!("credits_unlimited", render_snapshot(snapshot_data, 42.0))
   end
 
+  test "snapshot fixture: rate limits with absolute reset timestamps" do
+    snapshot_data =
+      {:ok,
+       %{
+         running: [],
+         retrying: [],
+         codex_totals: %{input_tokens: 1_000, output_tokens: 80, total_tokens: 1_080, seconds_running: 50},
+         rate_limits: %{
+           limit_id: "codex",
+           primary: %{used_percent: 4.0, window_minutes: 300, resets_at: 1_773_020_081},
+           secondary: %{used_percent: 9.0, window_minutes: 10_080, resets_at: 1_773_532_553},
+           credits: nil
+         }
+       }}
+
+    Snapshot.assert_dashboard_snapshot!("rate_limits_resets_at", render_snapshot(snapshot_data, 0.0))
+  end
+
   defp render_snapshot(snapshot_data, tps) do
     StatusDashboard.format_snapshot_content_for_test(snapshot_data, tps, @terminal_columns)
   end
